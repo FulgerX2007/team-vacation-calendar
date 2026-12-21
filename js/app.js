@@ -19,6 +19,16 @@ let calendarFromPicker, calendarToPicker;
 let currentCalendarDataUrl = null;
 let employeeSearchTerm = '';
 
+// Month view state
+const VIEW_STORAGE_KEY = 'vc_view';
+const MAX_CHIPS_PER_DAY = 3;
+let viewYear = new Date().getFullYear();
+let viewMonth = new Date().getMonth();
+let monthHolidays = [];
+let monthHolidayStatus = 'none'; // none | loading | ok | error
+let holidayRequestId = 0;
+let expandedDate = null;
+
 document.addEventListener('DOMContentLoaded', () => {
     Storage.initStorage();
     initTheme();
@@ -31,7 +41,295 @@ document.addEventListener('DOMContentLoaded', () => {
     initDatePickers();
     initCountrySelector();
     syncCalendarDates();
+    setupTabs();
+    setupMonthView();
+    renderMonth();
 });
+
+/* ---------------------------------------------------------------
+   View tabs (Timeline / Month / Team)
+--------------------------------------------------------------- */
+function setupTabs() {
+    const tabs = Array.from(document.querySelectorAll('.view-tab'));
+    tabs.forEach((tab, i) => {
+        tab.addEventListener('click', () => showView(tab.dataset.view));
+        tab.addEventListener('keydown', (e) => {
+            if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+            const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
+            showView(next.dataset.view);
+            next.focus();
+        });
+    });
+
+    let saved = null;
+    try { saved = localStorage.getItem(VIEW_STORAGE_KEY); } catch (e) { /* ignore */ }
+    showView(['timeline', 'month', 'team'].includes(saved) ? saved : 'month');
+}
+
+function showView(view) {
+    document.querySelectorAll('.view-tab').forEach((tab) => {
+        const active = tab.dataset.view === view;
+        tab.setAttribute('aria-selected', String(active));
+        tab.tabIndex = active ? 0 : -1;
+    });
+    ['timeline', 'month', 'team'].forEach((v) => {
+        document.getElementById(`view-${v}`).hidden = v !== view;
+    });
+    try { localStorage.setItem(VIEW_STORAGE_KEY, view); } catch (e) { /* ignore */ }
+}
+
+/* ---------------------------------------------------------------
+   Month view
+--------------------------------------------------------------- */
+function setupMonthView() {
+    document.getElementById('month-prev').addEventListener('click', () => shiftMonth(-1));
+    document.getElementById('month-next').addEventListener('click', () => shiftMonth(1));
+    document.getElementById('month-today').addEventListener('click', () => {
+        const now = new Date();
+        viewYear = now.getFullYear();
+        viewMonth = now.getMonth();
+        expandedDate = null;
+        renderMonth();
+    });
+    document.getElementById('month-export').addEventListener('click', exportMonthPng);
+    document.getElementById('quick-add').addEventListener('click', focusBookingForm);
+
+    // One delegated listener for the whole grid
+    document.getElementById('month-days').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-vacation-id]');
+        if (chip) {
+            const v = Storage.getVacationById(parseInt(chip.dataset.vacationId));
+            if (v) editVacation(v);
+            return;
+        }
+        const more = e.target.closest('[data-expand]');
+        if (more) {
+            expandedDate = more.dataset.expand;
+            renderMonthGrid();
+            return;
+        }
+        const day = e.target.closest('[data-book]');
+        if (day) startBookingOn(day.dataset.book);
+    });
+}
+
+function shiftMonth(delta) {
+    const d = new Date(viewYear, viewMonth + delta, 1);
+    viewYear = d.getFullYear();
+    viewMonth = d.getMonth();
+    expandedDate = null;
+    renderMonth();
+}
+
+/** First and last day shown in the month grid (Monday-start weeks). */
+function getMonthGridRange() {
+    const first = new Date(viewYear, viewMonth, 1);
+    const last = new Date(viewYear, viewMonth + 1, 0);
+    return {
+        from: roundToMonday(formatLocalDate(first)),
+        to: roundToSunday(formatLocalDate(last))
+    };
+}
+
+/** Render the grid now, then again once holidays for the range arrive. */
+function renderMonth() {
+    renderMonthGrid();
+    renderTodayCard();
+    renderHolidayList();
+    loadMonthHolidays();
+}
+
+async function loadMonthHolidays() {
+    const countryCode = document.getElementById('holiday-country').value;
+    const requestId = ++holidayRequestId;
+
+    if (!countryCode) {
+        monthHolidays = [];
+        monthHolidayStatus = 'none';
+        renderMonthGrid();
+        renderTodayCard();
+        renderHolidayList();
+        return;
+    }
+
+    monthHolidayStatus = 'loading';
+    renderHolidayList();
+    const { from, to } = getMonthGridRange();
+    try {
+        const holidays = await Holidays.getHolidaysForDateRange(countryCode, from, to);
+        if (requestId !== holidayRequestId) return; // a newer request superseded this one
+        monthHolidays = holidays;
+        monthHolidayStatus = 'ok';
+    } catch (err) {
+        if (requestId !== holidayRequestId) return;
+        console.warn('Failed to fetch holidays:', err);
+        monthHolidays = [];
+        monthHolidayStatus = 'error';
+    }
+    renderMonthGrid();
+    renderTodayCard();
+    renderHolidayList();
+}
+
+function renderMonthGrid() {
+    const monthName = new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', { month: 'long' });
+    document.getElementById('month-title').innerHTML = `${monthName} <span>${viewYear}</span>`;
+
+    const { from, to } = getMonthGridRange();
+    const vacations = Storage.getVacationsByDateRange(from, to)
+        .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.id - b.id);
+    const holidayMap = new Map(monthHolidays.map((h) => [h.date, h]));
+    const todayStr = formatLocalDate(new Date());
+
+    const cells = [];
+    for (let d = new Date(from + 'T00:00:00'); formatLocalDate(d) <= to; d.setDate(d.getDate() + 1)) {
+        const key = formatLocalDate(d);
+        const weekday = d.getDay();
+        const holiday = holidayMap.get(key);
+        const out = vacations.filter((v) => v.start_date <= key && v.end_date >= key);
+        const shown = expandedDate === key ? out : out.slice(0, MAX_CHIPS_PER_DAY);
+        const hidden = out.length - shown.length;
+
+        const classes = ['day'];
+        if (d.getMonth() !== viewMonth) classes.push('is-outside');
+        if (weekday === 0 || weekday === 6) classes.push('is-weekend');
+        if (holiday) classes.push('is-holiday');
+        if (key === todayStr) classes.push('is-today');
+
+        const longDate = d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+        const chips = shown.map((v) => {
+            const name = v.employee?.name || 'Unknown';
+            const first = name.split(/\s+/)[0];
+            const label = `Edit ${name}'s time off, ${formatDisplayDate(v.start_date)} to ${formatDisplayDate(v.end_date)}`;
+            return `<button type="button" class="chip" style="--chip-color: ${v.employee?.color || '#78716c'}" data-vacation-id="${v.id}" aria-label="${escapeHtml(label)}" title="${escapeHtml(name + (v.description ? ' · ' + v.description : ''))}"><span class="chip-label">${escapeHtml(first)}</span></button>`;
+        }).join('');
+
+        cells.push(`
+            <div class="${classes.join(' ')}">
+                <div class="day-head">
+                    <button type="button" class="day-num" data-book="${key}" aria-label="Book time off starting ${escapeHtml(longDate)}"${key === todayStr ? ' aria-current="date"' : ''}>${d.getDate()}</button>
+                    ${holiday ? `<span class="day-holiday" title="${escapeHtml(holiday.name)}">${escapeHtml(holiday.name)}</span>` : ''}
+                </div>
+                ${chips}
+                ${hidden > 0 ? `<button type="button" class="chip-more" data-expand="${key}">+${hidden} more</button>` : ''}
+            </div>`);
+    }
+    document.getElementById('month-days').innerHTML = cells.join('');
+}
+
+/** Next working day after dateStr, skipping weekends and known holidays. */
+function nextWorkingDay(dateStr) {
+    const holidaySet = new Set(monthHolidays.map((h) => h.date));
+    const d = new Date(dateStr + 'T00:00:00');
+    do {
+        d.setDate(d.getDate() + 1);
+    } while (d.getDay() === 0 || d.getDay() === 6 || holidaySet.has(formatLocalDate(d)));
+    return d;
+}
+
+function renderTodayCard() {
+    const card = document.getElementById('today-card');
+    const now = new Date();
+    const todayStr = formatLocalDate(now);
+    const out = Storage.getVacationsByDateRange(todayStr, todayStr)
+        .filter((v) => v.start_date <= todayStr && v.end_date >= todayStr);
+    const dateLabel = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    const title = out.length === 0 ? 'Everyone is in' : `${out.length} ${out.length === 1 ? 'person' : 'people'} out`;
+
+    const rows = out.map((v) => {
+        const name = v.employee?.name || 'Unknown';
+        const back = nextWorkingDay(v.end_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return `
+            <div class="today-row">
+                <span class="avatar" style="--avatar-bg: ${v.employee?.color || '#78716c'}" aria-hidden="true">${getInitials(name)}</span>
+                <span class="today-name">${escapeHtml(name)}</span>
+                <span class="today-back">back ${back}</span>
+            </div>`;
+    }).join('');
+
+    card.innerHTML = `
+        <p class="today-date">Today · ${dateLabel}</p>
+        <h2 class="today-title">${title}</h2>
+        ${rows || '<p class="today-empty">Nobody has time off booked today.</p>'}`;
+}
+
+function renderHolidayList() {
+    const list = document.getElementById('holiday-list');
+    const title = document.getElementById('holidays-title');
+    const monthName = new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US', { month: 'long' });
+    title.textContent = `${monthName} holidays`;
+
+    if (monthHolidayStatus === 'none') {
+        list.innerHTML = '<p class="holiday-empty">Choose a country to show its public holidays on the calendar.</p>';
+        return;
+    }
+    if (monthHolidayStatus === 'loading') {
+        list.innerHTML = '<p class="holiday-empty">Loading holidays…</p>';
+        return;
+    }
+    if (monthHolidayStatus === 'error') {
+        list.innerHTML = '<p class="holiday-empty">Couldn\'t load holidays right now. Try again later.</p>';
+        return;
+    }
+
+    const monthPrefix = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}`;
+    const inMonth = monthHolidays.filter((h) => h.date.startsWith(monthPrefix));
+    if (inMonth.length === 0) {
+        list.innerHTML = '<p class="holiday-empty">No public holidays this month.</p>';
+        return;
+    }
+    list.innerHTML = inMonth.map((h) => {
+        const label = new Date(h.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        return `<div class="holiday-row"><span class="holiday-date">${label}</span><span class="holiday-name">${escapeHtml(h.name)}</span></div>`;
+    }).join('');
+}
+
+async function exportMonthPng() {
+    const employees = Storage.getEmployees();
+    if (employees.length === 0) {
+        toast('Add employees first', 'error');
+        return;
+    }
+    const from = formatLocalDate(new Date(viewYear, viewMonth, 1));
+    const to = formatLocalDate(new Date(viewYear, viewMonth + 1, 0));
+    const countryCode = document.getElementById('holiday-country').value;
+
+    try {
+        const vacations = Storage.getVacationsByDateRange(from, to);
+        const holidays = monthHolidays.filter((h) => h.date >= from && h.date <= to);
+        const countryName = countryCode ? Holidays.getCountryName(countryCode) : '';
+        const { dataUrl } = await Calendar.generateCalendar(from, to, employees, vacations, holidays, countryName);
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = `vacation_calendar_${from.slice(0, 7)}.png`;
+        link.click();
+    } catch (err) {
+        console.error('Error exporting month:', err);
+        toast('Could not export this month', 'error');
+    }
+}
+
+function focusBookingForm() {
+    const card = document.getElementById('book-card');
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    document.getElementById('vacation-employee').focus({ preventScroll: true });
+}
+
+function startBookingOn(dateStr) {
+    if (document.getElementById('vacation-id').value) resetVacationForm();
+    vacationStartPicker.setDate(dateStr, true);
+    const end = document.getElementById('vacation-end').value;
+    if (!end || end < dateStr) vacationEndPicker.setDate(dateStr);
+    focusBookingForm();
+}
+
+/** Re-render everything that shows employees or vacations. */
+function refreshAll() {
+    loadEmployees();
+    loadVacations();
+    renderMonthGrid();
+    renderTodayCard();
+}
 
 /* ---------------------------------------------------------------
    Theme
@@ -80,6 +378,10 @@ function setupEventListeners() {
     document.getElementById('vacation-form').addEventListener('submit', handleVacationSubmit);
     document.getElementById('calendar-form').addEventListener('submit', handleCalendarGenerate);
     document.getElementById('cancel-vacation').addEventListener('click', resetVacationForm);
+    document.getElementById('delete-vacation').addEventListener('click', () => {
+        const id = parseInt(document.getElementById('vacation-id').value);
+        if (id) deleteVacation(id);
+    });
     document.getElementById('copy-clipboard').addEventListener('click', copyToClipboard);
 
     // Color preview sync
@@ -176,8 +478,7 @@ function setupBackupListeners() {
         const result = await Backup.importData(file);
         if (result.success) {
             toast(result.message || 'Data imported successfully', 'success');
-            loadEmployees();
-            loadVacations();
+            refreshAll();
             syncCalendarDates();
         } else {
             toast('Import failed: ' + result.message, 'error');
@@ -188,13 +489,13 @@ function setupBackupListeners() {
 
     document.getElementById('clear-btn').addEventListener('click', () => {
         if (Backup.clearAllData()) {
-            loadEmployees();
-            loadVacations();
+            resetVacationForm();
+            refreshAll();
             const preview = document.getElementById('calendar-preview');
             preview.innerHTML = `
                 <div class="placeholder">
                     <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                    <p>Select a date range and click <strong>Generate Calendar</strong> to preview</p>
+                    <p>Select a date range and click <strong>Generate timeline</strong> to preview</p>
                 </div>`;
             document.getElementById('calendar-actions').hidden = true;
 
@@ -276,6 +577,7 @@ function initCountrySelector() {
 
     select.addEventListener('change', (e) => {
         Holidays.setSelectedCountry(e.target.value);
+        loadMonthHolidays();
     });
 }
 
@@ -398,7 +700,7 @@ function updateEmployeeSelect(employees) {
     const select = document.getElementById('vacation-employee');
     const currentValue = select.value;
 
-    select.innerHTML = '<option value="">Choose an employee</option>';
+    select.innerHTML = '<option value="">Choose a teammate</option>';
 
     if (employees && employees.length > 0) {
         employees.forEach((emp) => {
@@ -437,8 +739,7 @@ function handleEmployeeSubmit(e) {
     }
 
     closeEmployeeModal();
-    loadEmployees();
-    loadVacations();
+    refreshAll();
 }
 
 function getNextColor() {
@@ -450,7 +751,7 @@ function getNextColor() {
 function resetEmployeeForm() {
     document.getElementById('employee-id').value = '';
     document.getElementById('employee-name').value = '';
-    document.getElementById('employee-color').value = '#2563eb';
+    document.getElementById('employee-color').value = '#0f766e';
     document.getElementById('employee-color').dispatchEvent(new Event('input'));
 }
 
@@ -463,8 +764,8 @@ function deleteEmployee(id) {
         return;
     }
 
-    loadEmployees();
-    loadVacations();
+    if (!Storage.getVacationById(parseInt(document.getElementById('vacation-id').value))) resetVacationForm();
+    refreshAll();
     syncCalendarDates();
     toast('Employee deleted', 'success');
 }
@@ -473,7 +774,8 @@ function deleteEmployee(id) {
    Vacations
 --------------------------------------------------------------- */
 function loadVacations() {
-    const vacations = Storage.getVacations();
+    const vacations = Storage.getVacations()
+        .sort((a, b) => b.start_date.localeCompare(a.start_date));
     renderVacationsList(vacations);
 }
 
@@ -481,7 +783,7 @@ function renderVacationsList(vacations) {
     const list = document.getElementById('vacations-list');
 
     if (!vacations || vacations.length === 0) {
-        list.innerHTML = `<div class="empty">No vacations yet. Add one with the form above.</div>`;
+        list.innerHTML = `<div class="empty">No time off booked yet. Use <strong>Book time off</strong> to add some.</div>`;
         return;
     }
 
@@ -566,7 +868,7 @@ function handleVacationSubmit(e) {
     }
 
     resetVacationForm();
-    loadVacations();
+    refreshAll();
     syncCalendarDates();
 }
 
@@ -577,9 +879,11 @@ function editVacation(v) {
     vacationEndPicker.setDate(v.end_date);
     vacationEndPicker.set('minDate', v.start_date);
     document.getElementById('vacation-description').value = v.description || '';
-    document.querySelector('#vacation-form button[type="submit"]').textContent = 'Update Vacation';
+    document.getElementById('vacation-form-title').textContent = `Edit ${v.employee?.name || 'time off'}`;
+    document.querySelector('#vacation-form button[type="submit"]').textContent = 'Save changes';
+    document.getElementById('delete-vacation').hidden = false;
     document.getElementById('cancel-vacation').hidden = false;
-    document.getElementById('vacation-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    focusBookingForm();
 }
 
 function resetVacationForm() {
@@ -589,7 +893,9 @@ function resetVacationForm() {
     vacationEndPicker.clear();
     vacationEndPicker.set('minDate', null);
     document.getElementById('vacation-description').value = '';
-    document.querySelector('#vacation-form button[type="submit"]').textContent = 'Add Vacation';
+    document.getElementById('vacation-form-title').textContent = 'Book time off';
+    document.querySelector('#vacation-form button[type="submit"]').textContent = 'Add to calendar';
+    document.getElementById('delete-vacation').hidden = true;
     document.getElementById('cancel-vacation').hidden = true;
 }
 
@@ -602,7 +908,8 @@ function deleteVacation(id) {
         return;
     }
 
-    loadVacations();
+    if (parseInt(document.getElementById('vacation-id').value) === id) resetVacationForm();
+    refreshAll();
     syncCalendarDates();
     toast('Vacation deleted', 'success');
 }
