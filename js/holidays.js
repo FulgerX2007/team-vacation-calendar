@@ -1,6 +1,7 @@
 /**
  * Holidays module for fetching and caching national holidays
- * Uses Open Holidays API: https://www.openholidaysapi.org/
+ * Primary source: Open Holidays API (https://www.openholidaysapi.org/)
+ * Fallback source: Nager.Date API (https://date.nager.at/)
  */
 
 const STORAGE_KEYS = {
@@ -9,7 +10,9 @@ const STORAGE_KEYS = {
 };
 
 const API_BASE_URL = 'https://openholidaysapi.org';
+const FALLBACK_API_BASE_URL = 'https://date.nager.at/api/v3';
 const CACHE_DURATION_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+const REQUEST_TIMEOUT_MS = 8000;
 
 // Available countries from Open Holidays API (sorted by name)
 const AVAILABLE_COUNTRIES = [
@@ -128,7 +131,7 @@ function getCacheKey(countryCode, fromDate, toDate) {
  * @param {string} toDate
  * @returns {Array|null} Cached holidays or null if not cached/expired
  */
-function getCachedHolidays(countryCode, fromDate, toDate) {
+function getCachedHolidays(countryCode, fromDate, toDate, allowStale = false) {
     const cache = getCache();
     const key = getCacheKey(countryCode, fromDate, toDate);
     const entry = cache[key];
@@ -136,7 +139,7 @@ function getCachedHolidays(countryCode, fromDate, toDate) {
     if (!entry) return null;
 
     // Check if cache is expired
-    if (Date.now() - entry.timestamp > CACHE_DURATION_MS) {
+    if (!allowStale && Date.now() - entry.timestamp > CACHE_DURATION_MS) {
         return null;
     }
 
@@ -176,26 +179,93 @@ async function fetchHolidaysFromAPI(countryCode, fromDate, toDate) {
     url.searchParams.set('validTo', toDate);
     url.searchParams.set('languageIsoCode', 'EN'); // English names
 
-    const response = await fetch(url.toString(), {
-        headers: {
-            'Accept': 'application/json'
+    const data = await fetchJSON(url.toString());
+
+    // Transform API response to our format (expand multi-day holidays)
+    const holidays = [];
+    for (const h of data) {
+        const name = h.name?.[0]?.text || 'Holiday';
+        for (const date of expandDates(h.startDate, h.endDate || h.startDate)) {
+            if (date < fromDate || date > toDate) continue;
+            holidays.push({
+                date,
+                name,
+                localName: name,
+                countryCode: countryCode,
+                type: h.type || 'Public'
+            });
         }
-    });
-
-    if (!response.ok) {
-        throw new Error(`Failed to fetch holidays: ${response.status}`);
     }
+    return holidays;
+}
 
-    const data = await response.json();
+/**
+ * Fetch holidays from Nager.Date API (fallback source).
+ * Nager.Date is queried per year, so each year in the range is fetched and filtered.
+ * @param {string} countryCode - ISO 3166-1 alpha-2 country code
+ * @param {string} fromDate - Start date (YYYY-MM-DD)
+ * @param {string} toDate - End date (YYYY-MM-DD)
+ * @returns {Promise<Array>} Array of holiday objects
+ */
+async function fetchHolidaysFromFallbackAPI(countryCode, fromDate, toDate) {
+    const fromYear = parseInt(fromDate.slice(0, 4), 10);
+    const toYear = parseInt(toDate.slice(0, 4), 10);
+    const years = [];
+    for (let y = fromYear; y <= toYear; y++) years.push(y);
 
-    // Transform API response to our format
-    return data.map(h => ({
-        date: h.startDate,
-        name: h.name?.[0]?.text || 'Holiday',
-        localName: h.name?.[0]?.text || 'Holiday',
-        countryCode: countryCode,
-        type: h.type || 'Public'
-    }));
+    const results = await Promise.all(
+        years.map(y => fetchJSON(`${FALLBACK_API_BASE_URL}/PublicHolidays/${y}/${countryCode}`))
+    );
+
+    return results.flat()
+        // Only nationwide holidays, matching the primary source's national scope
+        .filter(h => h.global !== false && h.date >= fromDate && h.date <= toDate)
+        .map(h => ({
+            date: h.date,
+            name: h.name || 'Holiday',
+            localName: h.localName || h.name || 'Holiday',
+            countryCode: countryCode,
+            type: h.types?.[0] || 'Public'
+        }));
+}
+
+/**
+ * Fetch JSON with a timeout so a hanging upstream doesn't block rendering
+ * @param {string} url
+ * @returns {Promise<any>}
+ */
+async function fetchJSON(url) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+        const response = await fetch(url, {
+            headers: { 'Accept': 'application/json' },
+            signal: controller.signal
+        });
+        if (!response.ok) {
+            throw new Error(`Failed to fetch holidays: ${response.status}`);
+        }
+        return await response.json();
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+/**
+ * List every YYYY-MM-DD date from start to end inclusive
+ * @param {string} start
+ * @param {string} end
+ * @returns {Array<string>}
+ */
+function expandDates(start, end) {
+    const dates = [];
+    const d = new Date(`${start}T00:00:00Z`);
+    const last = new Date(`${end}T00:00:00Z`);
+    while (d <= last) {
+        dates.push(d.toISOString().slice(0, 10));
+        d.setUTCDate(d.getUTCDate() + 1);
+    }
+    return dates;
 }
 
 /**
@@ -214,8 +284,23 @@ export async function getHolidaysForDateRange(countryCode, fromDateStr, toDateSt
         return cached;
     }
 
-    // Fetch from API
-    const holidays = await fetchHolidaysFromAPI(countryCode, fromDateStr, toDateStr);
+    // Fetch from primary API, falling back to the secondary API, then to stale cache
+    let holidays;
+    try {
+        holidays = await fetchHolidaysFromAPI(countryCode, fromDateStr, toDateStr);
+    } catch (primaryErr) {
+        console.warn('Open Holidays API failed, trying Nager.Date:', primaryErr);
+        try {
+            holidays = await fetchHolidaysFromFallbackAPI(countryCode, fromDateStr, toDateStr);
+        } catch (fallbackErr) {
+            const stale = getCachedHolidays(countryCode, fromDateStr, toDateStr, true);
+            if (stale) {
+                console.warn('All holiday APIs failed, using stale cache:', fallbackErr);
+                return stale;
+            }
+            throw fallbackErr;
+        }
+    }
 
     // Cache the result
     setCachedHolidays(countryCode, fromDateStr, toDateStr, holidays);
