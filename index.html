@@ -30,7 +30,7 @@
     <link rel="canonical" href="https://fulgerx2007.github.io/team-vacation-calendar/">
     <link rel="icon" type="image/png" href="TeamVacationCalendar_192x192.png">
     <link rel="apple-touch-icon" href="TeamVacationCalendar_192x192.png">
-    <meta name="theme-color" content="#2563eb">
+    <meta name="theme-color" content="#0f766e">
 
     <!-- Schema.org JSON-LD for AI tools and rich snippets -->
     <script type="application/ld+json">
@@ -67,197 +67,207 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
 </head>
 <body>
     <div class="app">
-        <header class="app-header">
+        <header class="topbar">
             <div class="brand">
                 <img src="TeamVacationCalendar_192x192.png" alt="" class="brand-logo">
-                <div class="brand-text">
-                    <h1>Team Vacation Calendar</h1>
-                    <p>Manage team vacations and generate calendars</p>
-                </div>
+                <h1>Team Vacation Calendar</h1>
             </div>
+            <nav class="view-tabs" role="tablist" aria-label="Views">
+                <button type="button" class="view-tab" role="tab" id="tab-timeline" data-view="timeline" aria-controls="view-timeline" aria-selected="false" tabindex="-1">Timeline</button>
+                <button type="button" class="view-tab" role="tab" id="tab-month" data-view="month" aria-controls="view-month" aria-selected="true">Month</button>
+                <button type="button" class="view-tab" role="tab" id="tab-team" data-view="team" aria-controls="view-team" aria-selected="false" tabindex="-1">Team</button>
+            </nav>
             <div class="header-actions">
-                <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme">
-                    <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <circle cx="12" cy="12" r="4"></circle>
-                        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
-                    </svg>
-                    <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                    </svg>
+                <button id="quick-add" type="button" class="btn btn-primary">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    <span>Time off</span>
+                </button>
+                <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle dark mode">
+                    <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>
+                    <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
                 </button>
             </div>
         </header>
 
-        <main class="app-main">
-            <div class="grid-2">
-                <section class="card">
-                    <div class="card-header">
-                        <div class="card-title-block">
-                            <h2>Employees</h2>
-                            <p>Manage your team members</p>
-                        </div>
-                        <button id="open-employee-form" type="button" class="btn btn-primary">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-                            <span>Add Employee</span>
+        <div class="layout">
+            <main class="main">
+                <!-- Month view -->
+                <section id="view-month" class="view" role="tabpanel" aria-labelledby="tab-month">
+                    <div class="month-toolbar">
+                        <h2 id="month-title" class="month-title" aria-live="polite"></h2>
+                        <button id="month-prev" type="button" class="icon-btn" aria-label="Previous month">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                        </button>
+                        <button id="month-today" type="button" class="btn">Today</button>
+                        <button id="month-next" type="button" class="icon-btn" aria-label="Next month">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                        </button>
+                        <button id="month-export" type="button" class="btn">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+                            <span>Export PNG</span>
                         </button>
                     </div>
-
-                    <div class="search-field">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-                        <input id="employee-search" type="text" placeholder="Search employees…" autocomplete="off">
+                    <div class="month-scroll">
+                        <div class="month-grid">
+                            <div class="month-weekdays" aria-hidden="true">
+                                <div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div><div>Sun</div>
+                            </div>
+                            <div id="month-days" class="month-days"></div>
+                        </div>
                     </div>
-
-                    <div id="employees-list" class="list employee-list" role="list"></div>
+                    <p class="month-hint">Click a date to start booking time off. Click a name to edit that booking.</p>
                 </section>
 
-                <section class="card">
+                <!-- Timeline view -->
+                <section id="view-timeline" class="view card calendar-card" role="tabpanel" aria-labelledby="tab-timeline" hidden>
                     <div class="card-header">
                         <div class="card-title-block">
-                            <h2>Vacations</h2>
-                            <p>Add and manage vacation periods</p>
+                            <h2>Timeline</h2>
+                            <p>Pick a date range to draw a timeline image you can download or copy. Holidays follow the country chosen in the sidebar.</p>
                         </div>
                     </div>
 
-                    <form id="vacation-form" class="form vacation-form">
+                    <form id="calendar-form" class="calendar-form">
+                        <div class="field">
+                            <label for="calendar-from">From</label>
+                            <div class="input-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                                <input type="text" id="calendar-from" placeholder="Start" required>
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="calendar-to">To</label>
+                            <div class="input-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                                <input type="text" id="calendar-to" placeholder="End" required>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                            <span>Generate timeline</span>
+                        </button>
+                    </form>
+
+                    <div id="calendar-preview" class="calendar-preview">
+                        <div class="placeholder">
+                            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+                            <p>Select a date range and click <strong>Generate timeline</strong> to preview</p>
+                        </div>
+                    </div>
+
+                    <div id="calendar-actions" class="calendar-actions" hidden>
+                        <a id="download-png" class="btn btn-primary" download="vacation_calendar.png">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+                            <span>Download PNG</span>
+                        </a>
+                        <button id="copy-clipboard" type="button" class="btn btn-ghost">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                            <span>Copy PNG to Clipboard</span>
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Team view -->
+                <section id="view-team" class="view team-grid" role="tabpanel" aria-labelledby="tab-team" hidden>
+                    <section class="card">
+                        <div class="card-header">
+                            <div class="card-title-block">
+                                <h2>Employees</h2>
+                                <p>Manage your team members</p>
+                            </div>
+                            <button id="open-employee-form" type="button" class="btn btn-primary">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                                <span>Add Employee</span>
+                            </button>
+                        </div>
+                        <div class="search-field">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            <label for="employee-search" class="sr-only">Search employees</label>
+                            <input id="employee-search" type="text" placeholder="Search employees…" autocomplete="off">
+                        </div>
+                        <div id="employees-list" class="list employee-list" role="list"></div>
+                    </section>
+                    <section class="card">
+                        <div class="card-header">
+                            <div class="card-title-block">
+                                <h2>All time off</h2>
+                                <p>Every booked vacation, newest first</p>
+                            </div>
+                        </div>
+                        <div id="vacations-list" class="list vacation-list" role="list"></div>
+                    </section>
+                </section>
+            </main>
+
+            <aside class="sidebar" aria-label="Today and booking">
+                <section id="today-card" class="today-card" aria-live="polite"></section>
+
+                <section class="card" id="book-card">
+                    <h2 class="card-title" id="vacation-form-title">Book time off</h2>
+                    <form id="vacation-form" class="form vacation-form" style="margin-top: 14px">
                         <input type="hidden" id="vacation-id">
                         <div class="field">
-                            <label for="vacation-employee">Select employee</label>
+                            <label for="vacation-employee">Who</label>
                             <div class="select-wrap">
                                 <select id="vacation-employee" required>
-                                    <option value="">Choose an employee</option>
+                                    <option value="">Choose a teammate</option>
                                 </select>
                                 <svg class="select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                             </div>
                         </div>
                         <div class="field-row">
                             <div class="field">
-                                <label for="vacation-start">Start Date</label>
-                                <div class="input-icon">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                                    <input type="text" id="vacation-start" placeholder="Select start date" required>
-                                </div>
+                                <label for="vacation-start">From</label>
+                                <input type="text" id="vacation-start" placeholder="Start" required>
                             </div>
                             <div class="field">
-                                <label for="vacation-end">End Date</label>
-                                <div class="input-icon">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                                    <input type="text" id="vacation-end" placeholder="Select end date" required>
-                                </div>
+                                <label for="vacation-end">To</label>
+                                <input type="text" id="vacation-end" placeholder="End" required>
                             </div>
                         </div>
-                        <div class="field">
-                            <label for="vacation-description">Description (optional)</label>
+                        <div class="field" style="margin-top: 14px">
+                            <label for="vacation-description">Note (optional)</label>
                             <input type="text" id="vacation-description" placeholder="e.g., Summer vacation">
                         </div>
                         <div class="form-actions">
-                            <button type="submit" class="btn btn-primary btn-block">Add Vacation</button>
-                            <button type="button" id="cancel-vacation" class="btn btn-ghost" hidden>Cancel</button>
+                            <button type="submit" class="btn btn-primary btn-block">Add to calendar</button>
+                            <button type="button" id="delete-vacation" class="btn btn-ghost btn-block" hidden>Delete this booking</button>
+                            <button type="button" id="cancel-vacation" class="btn btn-ghost btn-block" hidden>Cancel</button>
                         </div>
                     </form>
-
-                    <div id="vacations-list" class="list vacation-list" role="list"></div>
                 </section>
-            </div>
 
-            <section class="card calendar-card">
-                <div class="card-header">
-                    <div class="card-title-block">
-                        <h2>Generate Calendar</h2>
-                        <p>Select location and date range to generate your team calendar</p>
-                    </div>
-                </div>
-
-                <form id="calendar-form" class="calendar-form">
-                    <div class="field">
-                        <label for="holiday-country">Holidays</label>
+                <section class="card holidays-card">
+                    <div class="card-header" style="align-items: center; margin-bottom: 8px">
+                        <h2 class="card-title" id="holidays-title">Holidays</h2>
                         <div class="select-wrap">
-                            <select id="holiday-country">
+                            <select id="holiday-country" aria-label="Holiday country">
                                 <option value="">No holidays</option>
                             </select>
                             <svg class="select-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
                         </div>
                     </div>
-                    <div class="field">
-                        <label for="calendar-from">From</label>
-                        <div class="input-icon">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                            <input type="text" id="calendar-from" placeholder="Start" required>
-                        </div>
-                    </div>
-                    <div class="field">
-                        <label for="calendar-to">To</label>
-                        <div class="input-icon">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                            <input type="text" id="calendar-to" placeholder="End" required>
-                        </div>
-                    </div>
-                    <button type="submit" class="btn btn-primary">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                        <span>Generate Calendar</span>
-                    </button>
-                </form>
+                    <div id="holiday-list" class="holiday-list"></div>
+                </section>
 
-                <div id="calendar-preview" class="calendar-preview">
-                    <div class="placeholder">
-                        <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-                        <p>Select a date range and click <strong>Generate Calendar</strong> to preview</p>
-                    </div>
-                </div>
-
-                <div id="calendar-actions" class="calendar-actions" hidden>
-                    <a id="download-png" class="btn btn-primary" download="vacation_calendar.png">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
-                        <span>Download PNG</span>
-                    </a>
-                    <button id="copy-clipboard" type="button" class="btn btn-ghost">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                        <span>Copy PNG to Clipboard</span>
-                    </button>
-                </div>
-            </section>
-
-            <section class="card data-card">
-                <div class="data-grid">
-                    <div class="data-actions-block">
-                        <div class="card-title-block">
-                            <h2>Data Management</h2>
-                            <p>Backup, restore, or clear your data</p>
-                        </div>
-                        <div class="data-actions">
-                            <button id="export-btn" type="button" class="btn btn-success">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
-                                <span>Export Data (JSON)</span>
-                            </button>
-                            <button id="import-btn" type="button" class="btn btn-primary">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></svg>
-                                <span>Import Data</span>
-                            </button>
-                            <input type="file" id="import-file" accept=".json" hidden>
-                            <button id="clear-btn" type="button" class="btn btn-danger">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                                <span>Clear All Data</span>
-                            </button>
-                        </div>
-                    </div>
-                    <aside class="info-box">
-                        <div class="info-icon">
-                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
-                        </div>
-                        <div class="info-text">
-                            <strong>Local Storage</strong>
-                            <p>Data is stored locally in your browser. Use Export to backup before clearing browser data.</p>
-                        </div>
-                    </aside>
-                </div>
-            </section>
-        </main>
+                <p class="data-links">
+                    Data is stored in this browser only.
+                    <span class="data-links-actions">
+                        <button id="export-btn" type="button" class="link-btn">Export backup</button> ·
+                        <button id="import-btn" type="button" class="link-btn">Import</button> ·
+                        <button id="clear-btn" type="button" class="link-btn link-btn-danger">Clear all</button>
+                    </span>
+                    <input type="file" id="import-file" accept=".json" hidden>
+                </p>
+            </aside>
+        </div>
 
         <footer class="app-footer">
             <p>Created by <a href="https://github.com/FulgerX2007" target="_blank" rel="noopener">FulgerX2007</a> · 2025</p>
@@ -283,9 +293,9 @@
                 <div class="field">
                     <label for="employee-color">Color</label>
                     <div class="color-row">
-                        <input type="color" id="employee-color" value="#2563eb">
+                        <input type="color" id="employee-color" value="#0f766e">
                         <span id="employee-color-preview" class="color-preview" aria-hidden="true"></span>
-                        <span class="color-hex" id="employee-color-hex">#2563eb</span>
+                        <span class="color-hex" id="employee-color-hex">#0F766E</span>
                     </div>
                 </div>
                 <div class="modal-actions">

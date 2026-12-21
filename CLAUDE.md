@@ -28,7 +28,7 @@ No build step is required - the application runs directly from source files.
 ```
 index.html                          # Entry point - main HTML page
 css/
-└── style.css                       # Styling (Grid, Flexbox, holiday styles)
+└── style.css                       # Styling: tokens (light/dark), month grid, sidebar, components
 js/
 ├── app.js                          # Main app logic, UI event handlers, date pickers
 ├── calendar.js                     # HTML5 Canvas calendar rendering
@@ -75,15 +75,18 @@ National holidays integration using Open Holidays API:
 - `getHolidaysForDateRange()` - Fetch holidays with caching
 - `getSelectedCountry()` / `setSelectedCountry()` - Persist user preference
 
-API: `https://openholidaysapi.org/PublicHolidays`
+API: `https://openholidaysapi.org/PublicHolidays`, falling back to `https://date.nager.at/api/v3/PublicHolidays` when it fails
 Cache: 7-day expiration in LocalStorage
 
 ### app.js
 UI logic including:
-- Form handling for employees and vacations
-- Flatpickr date pickers with range selection
-- Country selector for holidays
-- Auto-sync of calendar dates with vacation data
+- Three views behind tabs (choice persisted in LocalStorage key `vc_view`):
+  - **Month** (default): interactive HTML month grid with a chip per person out each day; click a date to start a booking, a chip to edit it; Export PNG renders the month via `calendar.js`
+  - **Timeline**: custom date range rendered to Canvas, with PNG download / clipboard copy
+  - **Team**: employee CRUD and the full vacation list
+- Sidebar: "Today" card (who is out, and the next working day they are back), Book/Edit time off form, holidays for the viewed month with the country selector, backup links
+- Flatpickr date pickers
+- Auto-sync of timeline dates with vacation data
 - Auto-generated employee colors
 
 ### backup.js
@@ -93,12 +96,12 @@ Data portability:
 
 ## Data Structures
 
-**Employee** (stored in LocalStorage key: `employees`)
+**Employee** (stored in LocalStorage key: `vacation_calendar_employees`)
 ```javascript
 { id, name, color, created_at, updated_at }
 ```
 
-**Vacation** (stored in LocalStorage key: `vacations`)
+**Vacation** (stored in LocalStorage key: `vacation_calendar_vacations`)
 ```javascript
 { id, employee_id, start_date, end_date, description, created_at, updated_at }
 ```
@@ -109,8 +112,11 @@ Data portability:
 ```
 
 **LocalStorage Keys**:
-- `employees` - Employee data
-- `vacations` - Vacation data
+- `vacation_calendar_employees` - Employee data
+- `vacation_calendar_vacations` - Vacation data
+- `vacation_calendar_next_employee_id` / `vacation_calendar_next_vacation_id` - ID counters
+- `vc_theme` - Light/dark theme preference
+- `vc_view` - Last selected view (timeline / month / team)
 - `vacation_calendar_holidays_cache` - Cached holiday data by country+date range
 - `vacation_calendar_selected_country` - User's country preference
 
@@ -122,7 +128,8 @@ Data portability:
 - **LocalStorage API**: Client-side data persistence
 - **Flatpickr**: Date picker library (loaded from CDN)
 - **Open Holidays API**: National holidays data
-- **Roboto Font**: Bundled TTF files
+- **Plus Jakarta Sans** (Google Fonts): UI typeface
+- **Roboto Font**: Bundled TTF files, used for Canvas rendering
 
 ## Deployment
 
